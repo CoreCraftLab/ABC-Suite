@@ -47,7 +47,7 @@
 					ABC.api.post('payroll/pay', data).then(function () { m.remove(); ABC.toast.success('Payment recorded'); load(month); }).catch(function (e) { ABC.toast.error(e.message); });
 				} })
 			] });
-			d.body.appendChild(m);
+			ui.showModal(m);
 		}
 	};
 })(window, document);

@@ -32,7 +32,7 @@
 					ABC.api.post('integrations', data).then(function () { m.remove(); ABC.toast.success('Saved'); load(); }).catch(function (e) { ABC.toast.error(e.message); });
 				} })
 			] });
-			d.body.appendChild(m);
+			ui.showModal(m);
 		}
 		function del(id) { ui.confirmDialog('Remove this integration?', function () { ABC.api.del('integrations/' + id).then(function () { ABC.toast.success('Removed'); load(); }).catch(function (e) { ABC.toast.error(e.message); }); }); }
 	};

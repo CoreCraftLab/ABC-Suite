@@ -37,7 +37,7 @@
 					ABC.api.post('payouts/record', data).then(function () { m.remove(); ABC.toast.success('Payout recorded'); load(); }).catch(function (e) { ABC.toast.error(e.message); });
 				} })
 			] });
-			d.body.appendChild(m);
+			ui.showModal(m);
 		}
 	};
 })(window, document);
