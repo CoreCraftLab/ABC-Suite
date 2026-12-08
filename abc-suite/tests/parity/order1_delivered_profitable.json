@@ -1,0 +1,40 @@
+{
+  "description": "Parity fixture for Order #1 (CTI-260712-001) from the original ABC Suite app defaults.",
+  "source": "ABC_Suite.html script_2.js defaults.orders[0]",
+  "order": {
+    "date": "2026-07-12",
+    "orderId": "CTI-260712-001",
+    "status": "Delivered",
+    "currency": "USD",
+    "rate": 278.5,
+    "shippingCost": 35,
+    "refund": 0,
+    "costMode": "per-product",
+    "totalProductCost": 0,
+    "freight": 14500,
+    "otherExpenses": 1800,
+    "commission": 3200,
+    "bankCharges": 900,
+    "amountReceived": 174600,
+    "products": [
+      { "name": "Closed Thoracostomy Set", "qty": 8, "unitPrice": 74, "productCostPKR": 9800 }
+    ]
+  },
+  "partners": [
+    { "name": "Partner 1", "type": "Investor", "profitShare": 50, "costShare": 100, "earnsOn": "Net", "bearsOrderLosses": true, "bearsMonthlyCosts": true, "monthlySalary": 0 },
+    { "name": "Partner 2", "type": "Investor", "profitShare": 20, "costShare": 0, "earnsOn": "Net", "bearsOrderLosses": true, "bearsMonthlyCosts": false, "monthlySalary": 0 },
+    { "name": "Partner 3", "type": "Per-Order", "profitShare": 15, "costShare": 0, "earnsOn": "Gross", "bearsOrderLosses": false, "bearsMonthlyCosts": false, "monthlySalary": 0 },
+    { "name": "Partner 4", "type": "Per-Order", "profitShare": 15, "costShare": 0, "earnsOn": "Gross", "bearsOrderLosses": false, "bearsMonthlyCosts": false, "monthlySalary": 0 }
+  ],
+  "expected_calc": {
+    "productsTotal": 592,
+    "grossRevenueForeign": 627,
+    "totalOrderAmount": 627,
+    "netRevenue": 174619.5,
+    "productCost": 78400,
+    "cost": 98800,
+    "profit": 75819.5,
+    "shares": [37909.75, 15163.9, 26192.925, 26192.925]
+  },
+  "notes": "The original JavaScript engine uses floating-point; the PHP engine uses bcmath with 8 decimal places. Values match to the cent."
+}
