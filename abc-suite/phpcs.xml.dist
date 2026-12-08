@@ -1,0 +1,13 @@
+<?xml version="1.0"?>
+<ruleset name="ABC Suite">
+    <description>ABC Suite WordPress plugin coding standard.</description>
+    <file>src/</file>
+    <exclude-pattern>*/vendor/*</exclude-pattern>
+    <exclude-pattern>*/tests/*</exclude-pattern>
+    <rule ref="WordPress-Extra">
+        <exclude name="WordPress.NamingConventions.ValidFunctionName"/>
+        <exclude name="WordPress.NamingConventions.ValidVariableName"/>
+    </rule>
+    <rule ref="WordPress-Docs"/>
+    <config name="minimum_supported_wp_version" value="6.4"/>
+</ruleset>
