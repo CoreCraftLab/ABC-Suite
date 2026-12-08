@@ -61,6 +61,7 @@ final class Plugin {
 		$this->booted = true;
 		load_plugin_textdomain( 'abc-suite', false, dirname( plugin_basename( ABC_SUITE_FILE ) ) . '/languages' );
 		( new AdminPage() )->register();
+		add_action( 'admin_notices', array( $this, 'admin_notices' ) );
 		add_action( 'init', array( MigrationRunner::class, 'maybe_run' ) );
 		add_action( 'init', array( TrashService::class, 'schedule_purge' ) );
 		add_action( 'abc_suite_daily_trash_purge', array( TrashService::class, 'purge_expired' ) );
@@ -72,6 +73,20 @@ final class Plugin {
 	public function register_rest_routes(): void {
 		foreach ( self::REST_CONTROLLERS as $controller_class ) {
 			( new $controller_class() )->register_routes();
+		}
+	}
+
+	public function admin_notices(): void {
+		if ( get_option( 'abc_suite_bcmath_missing' ) ) {
+			echo '<div class="notice notice-error"><p><strong>ABC Suite:</strong> ';
+			echo esc_html__( 'The PHP bcmath extension is required for financial calculations. Please ask your hosting provider to enable it.', 'abc-suite' );
+			echo '</p></div>';
+		}
+		$php_low = get_option( 'abc_suite_php_version_low' );
+		if ( $php_low ) {
+			echo '<div class="notice notice-error"><p><strong>ABC Suite:</strong> ';
+			echo esc_html( sprintf( __( 'ABC Suite requires PHP 8.2 or higher. Your server is running PHP %s. Please upgrade.', 'abc-suite' ), $php_low ) );
+			echo '</p></div>';
 		}
 	}
 }
