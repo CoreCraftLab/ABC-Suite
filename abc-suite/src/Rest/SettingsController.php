@@ -31,7 +31,8 @@ final class SettingsController extends BaseController {
 			$allowed = array( 'base_currency', 'display_currency', 'decimal_precision', 'rounding_mode',
 				'company_name', 'company_tagline', 'company_logo', 'company_address1', 'company_city',
 				'company_country', 'company_phone', 'company_email', 'company_website',
-				'trash_purge_days', 'test_mode', 'woocommerce_enabled', 'shopify_enabled', 'delete_on_uninstall' );
+				'trash_purge_days', 'test_mode', 'woocommerce_enabled', 'shopify_enabled',
+				'delete_on_uninstall', 'usd_pkr_rate', 'engine_version' );
 			if ( in_array( $key, $allowed, true ) ) {
 				$this->repo->set( $key, Sanitizer::text( $value ) );
 			}
