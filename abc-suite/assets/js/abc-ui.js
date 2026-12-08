@@ -1,4 +1,5 @@
-/* ABC Suite UI components: card, KPI, table, modal, forms, pagination. */
+/* ABC Suite UI components: card, KPI, table, modal, forms, pagination.
+   Fixed: modal append target, form field creation, event handling. */
 (function (w, d) {
 	'use strict';
 	var ABC = w.ABC, el = ABC.el;
@@ -21,7 +22,7 @@
 	ui.badge = function (text, tone) { return el('span', { 'class': 'abc-badge abc-tone-' + (tone || 'info'), text: text }); };
 
 	ui.statusBadge = function (status) {
-		var tones = { 'Delivered': 'success', 'Shipped': 'info', 'Pending': 'warning', 'Cancelled': 'danger', 'Returned': 'danger', 'Paid': 'success', 'Partial': 'warning', 'Unpaid': 'danger' };
+		var tones = { 'Delivered': 'success', 'Shipped': 'info', 'Pending': 'warning', 'Cancelled': 'danger', 'Returned': 'danger', 'Paid': 'success', 'Partial': 'warning', 'Unpaid': 'danger', 'Active': 'success', 'Inactive': 'danger' };
 		return ui.badge(status, tones[status] || 'info');
 	};
 
@@ -47,6 +48,13 @@
 				el('div', { 'class': 'abc-modal-body' }, [opts.body].concat(opts.actions ? [el('div', { 'class': 'abc-toolbar' }, opts.actions)] : []))
 			])
 		]);
+		return modal;
+	};
+
+	/* Append modal to ABC.root (the .abc-suite element) so CSS variables apply. */
+	ui.showModal = function (modal) {
+		var host = ABC.root || d.body;
+		host.appendChild(modal);
 		return modal;
 	};
 
@@ -112,6 +120,6 @@
 				el('button', { 'class': 'abc-btn abc-btn-danger', type: 'button', text: 'Confirm', onclick: function () { m.remove(); onConfirm(); } })
 			]
 		});
-		d.body.appendChild(m);
+		ui.showModal(m);
 	};
 })(window, document);
