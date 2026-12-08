@@ -1,0 +1,413 @@
+ABC Suite → WordPress Plugin: Phase 1 Architecture Report
+
+Status: Phase 1 only. I changed no files, made no commits and no deployments.
+
+Scope of the source audit:
+
+I read the calculation layers line by line: the engine, final-layer and enhancement scripts.
+I read the order form, the reports page, and the settings, backup and import code.
+I only skimmed the UI renderers and CSS.
+I did not trace every column of every table renderer, so the per-module field matrices in §3 are marked where they still need a Phase 1b pass.
+1. Executive Summary
+ABC_Suite_Final.html is a single-file app with about 2.4k lines. The first inlined <script> is the Tailwind Play CDN runtime. The app itself is six inline script blocks that layer on top of each other.
+The final financial behavior is not in the first definitions. calc, summarizeOrders, partnerBreakdown and payoutSummary are reassigned by the abc-engine block, which is authoritative.
+Storage is browser localStorage only, so the data is trivially exposed and not multi-user.
+The "login" is cosmetic: it runs entirely on the client and has a remember-me bypass.
+GitHub: the repo sabar-shahid/P-L returned 404, so I could not audit it (§15).
+Vercel: your connection shows no teams or projects. Vercel is not needed for the product (§16).
+Main financial risks I found by reading the code:
+Partner-rule history is recorded but never applied to calculations.
+Month-closing snapshots are fragile and cover only partner shares.
+Overhead is computed from current values for every historical month.
+Details are in §6 and §20.
+2. Existing Application Technical Audit
+Script layers, in load order
+Layer	Lines	Role
+Tailwind runtime	7	Inlined Play CDN (runtime CSS compiler)
+S1 core	409–1703	Auth, defaults, calc, orders, products, customers, partners, payouts, reports, settings, trash, render, save
+S2 enhancement	1704–1970	pages map adds employees, expenses, audit and monthly pages; closedMonths; partnerRuleHistory; ruleAt; overhead (getOverheads); legacy partner migration prompt
+S3 enhancement	1971–2149	render wrapper with trash auto-purge; older partnerBreakdown; PDF summary; save override
+S4 abc-engine	2150–2178	Authoritative engine: orderCalc, allocate, calc2, summ, breakdown, payout, ovh; assigns calc=calc2, summarizeOrders=summ, window.Engine
+S5 abc-final	2179–end	appSchema migrations (MIG/runMig), display currency, theme, month closing with snapshots, salary payments, payout ledger, config, merge-import
+Final active implementation of the requested functions
+Function	Authoritative version	Notes
+calc()	S4, calc=calc2	Wraps orderCalc; uses the closed-month snapshot if one exists
+orderCalc()	S4	Defined only here
+calc2()	S4	Defined only here
+allocate()	S4	Partner split (see §6)
+summarizeOrders()	S4 summ	Assigned over the S1 version
+payoutSummary()	S4 payout	Only defined in S4
+ovh()	S4	A getOverheads version also exists in S2; S4 is final
+render()	S1 → wrapped by S2, S3 and S5	The wrappers add pages, trash purge and config UI
+save()	S1 → S3 override	The override forces schemaVersion=4
+migrateOrders()	S1 original, plus the S5 MIG pipeline	Two schema counters exist (see §20)
+Data structures
+
+The state is one db object. These keys are confirmed in the source:
+
+orders, with products[], status, rate and date
+customers, products, partners
+employees, expenses
+closedMonths, each with a snap
+partnerRules and partnerRuleHistory
+audit
+salaryPayments
+payoutLedger
+a legacy payouts structure
+config
+schemaVersion and appSchema
+
+Browser storage keys are alibaba_pnl_data_v3 and alibaba_pnl_auth_v3, plus legacy keys. The cti_* keys cover remember-me, login attempts, lock timing and the customer view. abc_cur and abc_theme hold the display currency and theme.
+
+Authoritative formulas (from S4 orderCalc)
+Gross: Σ(qty × unitPrice) + shippingCost, in the order's currency. If there are no product lines it uses orderAmount.
+Net revenue: max(0, (gross − refund) × rate). This is zero for Cancelled or Returned orders.
+Product cost: one of three sources, depending on costMode:
+totalProductCost, when costMode is 'total'
+Σ(productCostPKR × qty), otherwise, when product lines carry a PKR cost
+productCost, as the fallback
+Total cost: product cost + freight + otherExpenses + commission + bankCharges.
+Profit: net − cost. For Cancelled or Returned orders it is −max(0, cancelLoss), the "sunk loss".
+Margin: profit / net.
+Other outputs:
+A refundExceeded flag is set when the refund exceeds gross.
+The refund is only informational for excluded orders.
+cashRetained is the raw amountReceived, with no refund netting.
+Receivable: netRevenue − amountReceived. A negative result is shown as an "advance". amountReceived is stored in PKR (the sample data is consistent with this), while prices are in the order currency.
+Exchange rate: it is stored per order in rate, which preserves history.
+Partner allocation (allocate)
+Loss (profit < 0):
+It is split among partners with bearsOrderLosses.
+If there are none, it falls back to Investors.
+If there are none, it goes to all partners.
+Weights are profitShare.
+Profit:
+Each partner gets (earnsOn==='Gross' ? netRevenue : profit) × profitShare%.
+The remainder is then redistributed to Investors by profitShare.
+Closed months: calc2 uses the stored snapshot instead, but only if snap.length === partners.length.
+Overhead (ovh)
+
+Overhead is Σ of expenses in the month, plus employee salaries, plus partner monthlySalary. The cost is then split by costShare among partners flagged bearsMonthlyCosts.
+
+Security weaknesses
+Authentication is client-side only.
+A cti_remember flag bypasses the password.
+Login attempts and lockout live in localStorage, so they are trivially reset.
+All data is plaintext in the browser.
+The logo is injected into <img src> unescaped in Settings, so an imported JSON file could carry an XSS payload.
+An audit log exists but sits in the same editable store.
+3. Complete Module Inventory
+
+I verified that the first ten of these are real pages. The pages map in S2 adds employees, expenses, audit and monthly. The static nav also contains dashboard, orders, products, customers, partners, payouts, reports, audit, trash and settings.
+
+Module	Verified function	WP tables	REST endpoint group
+Executive Dashboard	KPIs and charts from summ and ovh	none (derived)	/dashboard
+Orders	CRUD, status, refund, receivables, soft delete	orders, order_items, payments	/orders
+Products	Catalog	products	/products
+Customers	Catalog, with a customer view	customers	/customers
+Partners and rules	Types, shares, flags, rule history	partners, partner_rules	/partners
+Employees	Salary, join date, status	employees	/employees
+Expenses	Monthly expenses	expenses	/expenses
+Payroll	salaryPayments, 6-month overdue view	salary_payments	/payroll
+Partner Payouts	Entitlement versus ledger	payout_ledger	/payouts
+Monthly P&L	Per-month P&L and close	monthly_closings, closing_snapshots	/monthly
+Reports	Filtered reports, PDF	none	/reports
+Audit Log	db.audit	audit_log	/audit
+Backup/Import/Export	Settings; S5 adds merge-import	migration_log	/backup, /import
+Trash	Soft-deleted orders; purge after 30 days	deleted_at columns	/trash
+Settings	Config, theme, currency, reset	settings	/settings
+
+To verify in Phase 1b:
+
+The exact read and write field list per module.
+Whether entities other than orders are soft-deleted. My reading suggests only orders are.
+Whether creating an order dated into a closed month is blocked. Only the edit path showed a closed-month check.
+4. Current JavaScript Architecture
+Global-scope function declarations and a global db.
+Later scripts reassign earlier functions by name.
+The final layers use IIFEs.
+window.Engine exposes the final engine.
+Rendering is full innerHTML re-render with render(), and event wiring is re-bound after each render.
+save() writes the whole db to localStorage.
+5. Final Active Function and Dependency Map
+yes
+no
+order form
+calc = calc2
+orderCalc
+closed month snapshotvalid?
+snapshot shares
+allocate
+summarizeOrders = summ
+Dashboard / Reports
+partnerBreakdown
+ovh: expenses + salaries +partner salaries
+Monthly P&L
+payoutSummary
+payoutLedger
+closeMonth: snapshotshares
+6. Financial Business Logic Documentation
+What I verified
+Revenue and profit: exactly as listed in §2.
+Refunds: they reduce net revenue on active orders and are clamped at zero. They have no effect on profit for Cancelled or Returned orders.
+Partner types:
+Investor, Operational and Per-Order partners.
+Flags earnsOn (Net or Gross), bearsOrderLosses and bearsMonthlyCosts.
+profitShare, costShare and monthlySalary.
+A migration forces Per-Order partners from Gross to Net. The UI can still set Gross.
+Payouts:
+Entitlement is the sum of the positive shares on Delivered and Paid orders.
+Orders not yet Delivered and Paid count as pending.
+Paid amounts come only from payoutLedger, matched by partnerId.
+Balance is entitled minus paid, and the UI can show "Overpaid".
+Payroll:
+Employee status, join date and salary.
+salaryPayments.
+An overdue view over the last six months.
+Monthly P&L:
+Gross profit comes from eligible orders, which excludes Cancelled and Returned.
+Overhead is subtracted to give distributable profit.
+Month closing stores per-order partner shares.
+Ambiguities requiring your answer (I did not invent formulas)
+Is shippingCost charged to the customer and counted as revenue? In the code it is added to gross. Is that intended?
+Cancelled/Returned orders: should the refund paid out reduce the cash figures? Today cashRetained and netCashPosition do not net it.
+A negative receivable is labelled "advance". On a refunded order that is really a refund owed to the customer. Which meaning do you want?
+Should sunk cancellation losses reduce monthly distributable profit? The monthly P&L appears to use eligible orders only, but the order-level profit of excluded orders is −cancelLoss. Confirm which is intended.
+When Gross-earners claim more than the order's profit, the Investor remainder goes negative even on a profitable order. Is that intended?
+If no Investor exists, any remainder is simply unallocated drift. What should happen?
+Safeguards the WordPress engine must add
+Risk	Safeguard
+Refund double counting	One refund ledger table; refund is applied once, in one place
+Negative net revenue	Keep the clamp and surface refund_exceeded as a validation error
+Returned/cancelled orders	Keep the exclusion rule, with explicit sunk-loss fields
+Duplicate overhead	Compute overhead once per month; never store it per order
+Payout double counting	Payments are immutable ledger rows keyed by partner id
+Historical rule changes	Effective-dated rule versions, applied by order date
+Historical exchange rates	Store the rate on the order and never recompute it
+7. Existing Data Model
+
+Entities and relationships as the source uses them:
+
+Orders embed products[] and carry orderId (the business key) and date, which is the basis for month keys.
+Partners are referenced by array index inside snapshots, and by id in the payout ledger.
+Closed-month snapshots are keyed by month, then by orderId, with a share array in partner order.
+8. Proposed WordPress Plugin Architecture
+PHP 8.2+, namespaced, PSR-4 autoload.
+A calculation engine in pure PHP with no WordPress calls, so it is unit-testable against the HTML app.
+Repositories wrap $wpdb with prepared statements.
+Services hold the business flows (close month, record payment, import).
+REST controllers are thin.
+The frontend is a bundled JS app, not an iframe. It is mounted on a custom admin page, with all CSS scoped under a .abc-suite namespace.
+Charts: a small chart library is justified for the dashboard. Chart.js is one option. Please confirm which charts the source uses before we pick.
+REST + nonce
+Admin page + JS app
+REST controllers
+Services
+Financial engine - pure PHP
+Repositories - $wpdb
+Custom tables
+Audit log
+9. Proposed Folder Structure
+
+Your proposed layout is sound. I would change these things:
+
+abc-suite/
+  abc-suite.php, uninstall.php, readme.txt
+  src/            (namespaced classes)
+    Core/         (OrderEngine, FinancialEngine, PartnerEngine,
+                   PayrollEngine, PayoutEngine, MonthlyClosing)
+    Database/     (Installer, Migrations/0001_*.php ...)
+    Rest/         (one controller per module)
+    Security/     (Capabilities, Nonce helpers)
+    Services/     (Backup, Import, Export, Audit)
+  assets/src/     (JS modules, scoped CSS) and assets/build/
+  templates/  languages/  tests/ (phpunit, parity fixtures)
+
+Changes from your draft:
+
+Put the engines under src/ with autoloading, and drop the per-module PHP folders.
+Keep the module screens as JS modules.
+Add a tests/parity/ folder holding JSON fixtures produced by the original app.
+10. Database Schema Design
+
+Prefix is $wpdb->prefix . 'abc_'. Money columns use DECIMAL(18,4) and rates DECIMAL(18,8). Every table has id BIGINT UNSIGNED as primary key, plus created_at, updated_at and created_by.
+
+Table	Key columns	Constraints
+orders	order_no (original orderId), customer_id, order_date, status, currency, rate, shipping_cost, refund, amount_received_pkr, cost fields, cancel_loss, deleted_at	UNIQUE order_no; index on order_date, status
+order_items	order_id, product_id, qty, unit_price, cost_pkr	FK order_id
+products, customers	name, details	UNIQUE name
+partners	name, type, user_id, status	
+partner_rules	partner_id, profit_share, cost_share, earns_on, flags, monthly_salary, effective_from, effective_to	UNIQUE (partner_id, effective_from)
+employees, employee_salaries	status, join date, effective-dated salary	
+expenses	month, category, amount	index on month
+salary_payments	employee_id, month, amount, method	
+payout_ledger	partner_id, order_no (optional), amount, method, paid_on	immutable; reversals are new rows
+monthly_closings	month, closed_by, closed_at, totals	UNIQUE month
+closing_snapshots	closing_id, order_id, partner_id, share	keyed by partner id, not by index
+audit_log	actor, action, entity, before/after JSON	append-only
+migration_log	source, schema version, report	
+settings	key, value	UNIQUE key
+places
+contains
+sold_as
+versions
+receives
+freezes
+snapshotted
+paid
+CUSTOMERS
+ORDERS
+ORDER_ITEMS
+PRODUCTS
+PARTNERS
+PARTNER_RULES
+PAYOUT_LEDGER
+MONTHLY_CLOSINGS
+CLOSING_SNAPSHOTS
+EMPLOYEES
+SALARY_PAYMENTS
+
+Data protection:
+
+Soft-delete everything financial.
+Never purge automatically.
+Use versioned migrations that only add, never destroy.
+Keep each close's snapshot in its own rows.
+11. REST API Design
+
+Namespace abc-suite/v1. Standard CRUD for each resource listed in §3, plus:
+
+POST /monthly/{month}/close and POST /monthly/{month}/reopen (reopen restricted, and audited).
+POST /import/preview and POST /import/commit.
+POST /backup and POST /restore.
+
+Every route has a permission_callback, nonce verification (X-WP-Nonce), args schemas for validation and sanitization, and responses escaped for output.
+
+12. WordPress Roles and Permissions
+
+Native WordPress login replaces the custom auth. Custom capabilities:
+
+Capability set	Administrator	Manager	Accountant	Read-only
+abc_view	yes	yes	yes	yes
+abc_edit_orders	yes	yes	no	no
+abc_edit_finance	yes	no	yes	no
+abc_close_month	yes	no	yes	no
+abc_manage_partners	yes	no	no	no
+abc_import_restore	yes	no	no	no
+abc_view_audit	yes	yes	yes	no
+
+This role split is my proposal. Please confirm it.
+
+13. Frontend / UI Migration Strategy
+Keep the dark theme, glass cards, KPI cards, tables, modals and sidebar.
+Reusable: the visual design tokens, layout and page structure.
+Rewrite:
+Tailwind is inlined as a runtime compiler, so it must be replaced by a precompiled, namespaced stylesheet.
+Global-state rendering moves to module-based components that talk to REST.
+The login screen is removed.
+Add loading states, error toasts and client-side validation backed by server validation.
+Load assets only on the plugin's own admin page.
+The original has an abc_theme toggle and a display-currency toggle. I treat the currency toggle as display-only, which I have not fully confirmed.
+14. Data Migration Strategy
+failure
+Export JSON from HTMLapp
+Upload
+Detect schema version
+Validate records andrelations
+Preview + duplicate report
+Merge or Replace?
+Automatic backup
+Import in transaction
+Reconciliation report
+Migration log
+Rollback
+
+Rules:
+
+Preserve original orderId values.
+Convert index-keyed snapshots to partner-id keyed rows.
+Import rule history as effective-dated rules.
+Compute totals before and after the import and compare them; any difference blocks the commit.
+Nothing is overwritten silently.
+15. GitHub Repository Assessment
+
+I could not audit it.
+
+https://github.com/sabar-shahid/P-L returned 404 on the main branch.
+The connected account sabar-shahid was created on 2026-11-18 and shows 0 public repos.
+A repository search for that user was refused.
+Most likely the repo is private and not granted to the connector, or it does not exist yet.
+So I cannot report the branch, files, commits, or whether your HTML matches anything there.
+
+Recommended strategy (once access exists): main stays protected. Work on develop, with one feature/phase-N-* branch per phase, merged by PR.
+
+16. Vercel Strategy
+
+Your Vercel connection returned no teams. Vercel is not needed for the product: the plugin runs entirely inside WordPress with its own database. Optional uses are a static docs site or a preview of the frontend bundle against mocked data. My recommendation is to skip Vercel for now.
+
+17. Security Plan
+WordPress authentication and capabilities as in §12.
+Nonce plus permission_callback on every route.
+$wpdb->prepare everywhere.
+Sanitize on input and escape on output, including logo and imported text.
+Import and upload: restrict MIME type and size, parse JSON only, and never eval.
+Audit log is append-only and not editable from the UI.
+No financial data in localStorage.
+18. Testing and QA Plan
+Regression parity: run the same fixtures through the original window.Engine and the PHP engine. Results must match to the cent.
+Financial cases: profitable order, negative-profit order, partial and full refund, cancelled, returned, multi-product, multi-currency, historical rates, each partner type, multiple rules, salary, expenses, partner and partial payout, overpayment, unpaid receivable, closed-month snapshot, historical rule change.
+Technical: migrations, REST, permissions, security, import/export, backup/restore, responsiveness, WordPress compatibility, activation/deactivation, performance.
+Acceptance criteria per module: matching parity fixtures, no unauthorized access, and an audit entry for every write.
+19. Development Roadmap
+Phase	Objective	Complexity	Priority
+2 Plugin foundation	Bootstrap, autoload, installer, admin shell	Low	High
+3 Database and migration	Schema, migrations, import/preview	High	High
+4 Financial engine	Port and prove parity	Very high	Highest
+5 Orders, products, customers	CRUD and UI	Medium	High
+6 Partners and rules	Effective-dated rules	High	High
+7 Employees, expenses, payroll	Salary history	Medium	Medium
+8 Payouts and monthly P&L	Ledger, closing snapshots	High	High
+9 Dashboard and reports	Charts, PDF	Medium	Medium
+10 Security, audit, backup	Hardening	Medium	High
+11 Regression testing	Full parity run	High	High
+12 Release	Packaging, docs	Low	Medium
+2 Foundation
+3 DB + Migration
+4 Engine
+5 Orders
+6 Partners
+7 Payroll
+8 Payouts + P&L
+9 Dashboard
+10 Security
+11 Regression
+12 Release
+
+For each phase's files, risks, tests and completion criteria, I will produce the detail on approval of this plan.
+
+20. Technical Risks and Debt Found in the Source
+#	Finding	Basis
+1	ruleAt() (effective-dated rule lookup) is defined but never called. Rule history is only a log, so changing a rule retroactively changes every order in an open month.	Verified: one occurrence, the definition
+2	Snapshots are keyed by partner index and used only if snap.length === partners.length. Adding or removing a partner can silently invalidate them, and swapping one for another can mismap them.	Verified
+3	Snapshots hold only partner shares, not overhead, expenses, salaries or rates. Expense add/delete shows no closed-month check.	Verified by absence; confirm
+4	Overhead uses current employee and partner salaries for every month. Marking an employee Inactive removes their salary from all past months, so history changes.	Verified in ovh
+5	Trash older than 30 days is permanently purged silently inside render.	Verified
+6	cashRetained and netCashPosition do not subtract refunds paid on excluded orders.	Verified
+7	Authentication is a client-side facade with a remember-me bypass.	Verified
+8	Logo is injected unescaped in Settings.	Verified
+9	Two schema counters: schemaVersion is forced to 4 on every save and render, while appSchema drives the MIG pipeline.	Verified
+10	The legacy db.payouts tracker is orphaned, and the ledger's orderId is informational only.	Verified
+11	A "Gross Profit Share (No Costs)" label conflicts with the migration that forces Net.	Observed
+12	Reset All Data showed no automatic backup.	Observed
+13	Tailwind Play CDN is inlined, which needs replacing for production.	Verified
+21. Estimated Complexity
+
+The highest-risk work is the financial engine parity (Phase 4), partner rule versioning (Phase 6), and snapshot and import integrity (Phases 3 and 8). Everything else is conventional CRUD.
+
+22. Unresolved Questions and Decisions
+
+See the list below.
+
+23. Final Recommended Architecture
+
+A namespaced PHP plugin with a pure-PHP financial engine proven against the original, custom $wpdb tables with effective-dated rules and id-keyed immutable snapshots, a REST layer behind native WordPress capabilities, and a namespaced JS frontend that keeps your visual identity. No Vercel dependency.

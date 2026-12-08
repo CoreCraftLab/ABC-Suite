@@ -1,0 +1,135 @@
+ABC Suite: Conflict Review, Updated Architecture and Phase 3 Checklist
+
+Nothing was coded, committed or pushed. Your 8 decisions are accepted as stated. This report covers what conflicts with them, what changes in the architecture, and what Phase 3 contains.
+
+1. Repository audit (CoreCraftLab/ABC-Suite)
+Branch: main only, with no branch protection and no develop.
+Commits: 3, all dated 2026-11-30 ("Initial commit" and two "Add files via upload").
+Files:
+ABC-Suite-Phase2.zip (19,462 B)
+ABC_Suite.html (204,986 B)
+README.md (41 B)
+Zip match: the committed zip is byte-identical to my current v0.2.0 build, so the repo matches the Phase 2 foundation.
+Account: your GitHub user ID is the same under sabar-shahid and CoreCraftLab, so the account was renamed. That explains the earlier 404.
+Open problem: ABC_Suite.html in the repo is not the file you uploaded.
+The uploaded ABC_Suite_Final.html is 638,617 B, against 204,986 B in the repo, and the hashes differ.
+Removing the inlined Tailwind line still leaves 585,755 B, so Tailwind doesn't explain the gap.
+I could not compare contents, because GitHub's code index wasn't ready and I didn't pull the full file.
+I audited the uploaded file, not the repo copy.
+2. Conflicts and proposed resolutions
+
+"Blocks Phase 3" means the answer changes the schema.
+
+#	Conflict	Proposed resolution	Blocks Phase 3
+1	Two different HTML files: uploaded Final (638 KB) versus the repo copy (205 KB).	You confirm which is canonical. The parity fixtures must come from that file.	Yes
+2	Four new roles versus the Phase 2 roles (Manager, Accountant, Read-only). "Staff (assigned modules)" needs per-user module access, but Phase 2 permissions are role-wide.	Admin = WordPress administrator. Replace the old roles with abc_finance_manager, abc_staff and abc_viewer. Add an activation step that migrates users off the old slugs. Store each Staff user's modules as user meta. The module registry checks both the capability and the assignment. Integrations, Backup and Settings stay Admin-only unless you say otherwise.	Yes
+3	"Prevent allocations exceeding distributable profit" versus the original rule: Gross-earners claim net revenue × share regardless of profit, and the Investor remainder can go negative.	Cap at the order level: Gross-earner claims are scaled down pro rata when they exceed profit. Also reject partner setups where profit shares don't total 100% or cost shares don't total 100%. Confirm whether the cap is per order or per month.	Yes
+4	"Unallocated profit stays as retained profit" versus the original, where the remainder goes to Investors.	Investors receive only their own percentage. All unallocated profit is held per month as retained profit and shown as its own line. Confirm that this always applies, and not only when no Investor exists.	Yes
+5	Refunds: you say refunds reduce revenue and are recorded in cash records. The original reduces the order's revenue in its own month and does not net the cash. Which month a refund hits is undefined when the order's month is closed.	Refunds are immutable cash-record rows. Revenue is reduced in the order's month if open. If that month is closed, the refund goes to the approval queue and posts as an adjustment in the current open month.	Yes
+6	Receivable and advance: today a refunded, fully paid order shows a negative receivable labelled "advance", which really means the customer is owed money.	Balance = net revenue − payments received + refunds paid out. A negative balance is an advance (customer credit). The refund is counted once, in the cash record. Confirm this formula.	Yes
+7	Cancellation and return losses shown separately. The original folds the loss into order profit but leaves it out of the monthly P&L.	A separate "Cancellation/Return Losses" line. Confirm whether it reduces distributable profit and which partners bear it (the original uses the loss-bearing flag).	Yes
+8	Closed-month approval queue: what does "approve" do? Also, should new orders dated into a closed month (late webhook, backdated) be queued too?	Approval posts a dated adjustment in the next open month. The closed snapshot is never edited. Late new orders are queued too. No reopen feature unless you want one.	Yes
+9	Trash purge after 30 days versus frozen records and duplicate prevention. A purged order could be re-imported by a replayed webhook, and a trashed order may belong to a closed month or a payout.	Purge is a daily job with an audit entry. Orders tied to a closed month, payment or payout are not purgeable. A tombstone row (external ID and order number only) is kept permanently so replays can't recreate the order.	Yes
+10	"Don't show incomplete profit as final" versus closing and payouts.	A per-order cost status (complete or incomplete). Incomplete orders show "provisional" profit and are excluded from final totals and payout entitlement. A month cannot close while any order is incomplete.	Yes
+11	Currency: WooCommerce has no stored exchange rate in core, so "the order's stored rate" depends on a currency plugin. Also, the original stores amounts received in PKR, while webhooks supply payments in order currency.	Rate precedence: platform-supplied rate (Shopify's shop and presentment amounts), then the manual daily rate, otherwise "rate missing" and the order is incomplete. The applied rate is saved on the order permanently. Payments store the order-currency amount plus the PKR equivalent.	Yes
+12	"Preserve the financial engine": the engine is not ported yet. Several of your decisions deliberately change original behavior.	Phase 4 builds two test suites. One is legacy parity, run against unchanged behavior. The other covers the intentional changes: rule dates, freezing, refund cash, loss separation, allocation cap, retained profit, historical salary and expense values. Each stored result carries an engine version.	No
+13	WooCommerce: is the shop on the same WordPress site as ABC Suite, or remote? Partial refunds don't change the Woo status, so they need their own refund hook. Orders imported as Processing may later become Cancelled or Refunded.	Assume the same site, using WooCommerce hooks and HPOS-safe APIs. Orders arriving already in an excluded status are logged and skipped. Later cancellations and refunds are applied to orders already imported.	Phase 8b
+14	Shopify: you chose a custom app. Shopify stopped allowing new legacy custom apps from January 1, 2026, and existing apps are not affected.	Check whether your store already has a legacy custom app. If not, plan for a Dev Dashboard app. For those, the client-credentials grant renews its token every 24 hours and only works when the app and the store are in the same organization. Webhook signatures are checked with the app's secret, and I will verify the exact header against Shopify's docs before building. Also decide whether to skip test and draft orders.	Phase 8b
+15	"Secure credentials": WordPress has no built-in encryption for stored secrets.	Encrypt tokens and webhook secrets with libsodium, using a key defined as a constant in wp-config.php. The plugin refuses to save credentials without that key.	Phase 8b
+16	Repo hygiene: a zip is committed instead of source, on main directly.	After you approve: source tree in the repo, the legacy HTML under legacy/, zips only as GitHub Releases, work on develop with PRs into main.	No
+3. Updated architecture (changes only)
+
+Everything from Phase 2 stays: the 18-module sidebar, the module registry, the scoped CSS, the REST shell and the upgrade routine. Changes:
+
+Roles and caps. The Phase 2 role slugs are replaced as in #2, with a user migration step and a module-assignment check in the registry.
+Immutable ledgers. Payments, refunds, cash records and payouts are append-only. Corrections are new reversal rows.
+Effective-dated tables. Partner rules, employee salaries, SKU costs and manual daily exchange rates each carry from/to dates. Calculations pick the version by order date.
+Month states. Open, then closed. Closing runs a validation step (incomplete costs, pending approvals) and stores a snapshot of order financials, partner shares keyed by partner ID, expenses, salaries, applied rates and retained profit.
+Approval queue and adjustments. A change-request table holds the proposed change and its decision. Approved changes become adjustment rows in the open month.
+Integration pipeline (built in Phase 8b, with its tables created in Phase 3):
+yes
+no
+yes
+no
+Webhook / Woo hook
+Verify signature on rawbody
+Store event withidempotency key
+Return 200 immediately
+Async processor with retry+ backoff
+Map platform status
+Already imported?
+Update via external-ordermap
+Create order
+Month closed?
+Approval queue
+Cost + rate completenesscheck
+Financial engine
+Sync log
+Money rule. Amounts are DECIMAL. Rounding and tolerance against the original's JavaScript floats must be defined before Phase 4.
+4. Phase 3 implementation checklist (draft; nothing starts until approved)
+
+A. Before any code
+
+[ ] Answers to the blocking decisions below, including which HTML is canonical.
+[ ] Approval of the repo hygiene plan (#16).
+
+B. Migration framework
+
+[ ] A versioned migrator with ordered, repeatable migration files and a stored schema-version option.
+[ ] Backup-before-migrate and failure handling; migrations only add, never drop.
+[ ] Uninstall keeps all data unless a "delete data on uninstall" setting is switched on (off by default).
+
+C. Tables ($wpdb->prefix . 'abc_', InnoDB, DECIMAL money)
+
+[ ] Core: orders, order_items, products, product_skus, customers.
+[ ] Effective-dated: partners, partner_rules, employees, employee_salaries, sku_costs, fx_rates.
+[ ] Ledgers: payments, refunds, cash_records, payout_ledger, salary_payments, expenses, adjustments.
+[ ] Closing: monthly_closings, closing_snapshots (partner-ID keyed), retained_profit.
+[ ] Governance: change_requests (approval queue), audit_log (append-only), trash tombstones, migration_log, settings.
+[ ] Integration structures: integrations, external_order_map (unique on platform, store, external ID), webhook_events, sync_logs.
+[ ] Per table: unique keys, indexes on dates and status, foreign keys, validation rules.
+
+D. Roles and access
+
+[ ] The new role set, the user migration step, Staff module assignment, and the updated registry checks.
+
+E. Services
+
+[ ] Repository and validation layer with prepared statements.
+[ ] Audit writer used by every write.
+[ ] Trash purge job with the safeguards in #9.
+
+F. Import from the original app
+
+[ ] Source schema detection, validation, preview, duplicate and relationship checks.
+[ ] Merge or replace choice, automatic backup first, rollback, and a reconciliation report.
+[ ] Mapping of old partner-rule history to dated rules, and index-keyed snapshots to partner IDs.
+
+G. Tests
+
+[ ] Migration idempotency, activation and uninstall behavior, role and capability tests.
+[ ] A script that generates parity fixtures from the canonical original HTML.
+
+H. Acceptance criteria
+
+[ ] Activation on a clean site and an upgrade from v0.2.0 both succeed; no data is lost on upgrade or deactivation.
+[ ] Every table has constraints and tests.
+[ ] A sample import reconciles to the original totals.
+5. Decisions I need before coding
+
+Blocking Phase 3 (I recommend my proposed resolutions in the table):
+
+Canonical HTML: which of the two files is the source of truth?
+Roles: approve #2, including that Integrations, Backup and Settings are Admin-only and what Staff can write.
+Allocation cap: per order or per month, and does retained profit always apply (#3 and #4)?
+Refund month and balance formula: #5 and #6.
+Loss treatment: does the cancellation/return loss reduce distributable profit, and who bears it (#7)?
+Late changes: adjustment in the next open month, with no reopen feature (#8).
+Trash exceptions: unpurgeable linked records and permanent tombstones (#9).
+Incomplete costs: which of product cost, freight, commission and bank charges are required, and whether "explicit zero" counts as complete (#10).
+Currency: base currency, store timezone, and the rate source per platform (#11).
+Rounding: how many decimals, and what tolerance counts as a parity pass against the original.
+
+Can wait until Phase 8b: #13 to #15, covering WooCommerce same-site versus remote, test and draft orders, and which Shopify app type you have.
+
+If you reply "accept all recommendations" and name the canonical HTML, I'll begin Phase 3.
