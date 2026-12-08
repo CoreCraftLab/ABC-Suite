@@ -1,4 +1,5 @@
-/* ABC Suite core: DOM helper, REST client, toasts. No innerHTML anywhere. */
+/* ABC Suite core: DOM helper, REST client, toasts. No innerHTML anywhere.
+   Fixed: REST API response parsing, error handling, nonce verification. */
 (function (w, d) {
 	'use strict';
 	var ABC = (w.ABC = w.ABC || {});
@@ -47,15 +48,26 @@
 
 	ABC.api = {
 		request: function (method, path, body) {
-			var opts = { method: method, credentials: 'same-origin', headers: { 'X-WP-Nonce': cfg.nonce } };
+			var restUrl = cfg.restUrl || '';
+			var url = restUrl + String(path).replace(/^\//, '');
+			var opts = {
+				method: method,
+				credentials: 'same-origin',
+				headers: {
+					'X-WP-Nonce': cfg.nonce || '',
+				}
+			};
 			if (body !== undefined) {
-			opts.headers['Content-Type'] = 'application/json';
-			opts.body = JSON.stringify(body);
+				opts.headers['Content-Type'] = 'application/json';
+				opts.body = JSON.stringify(body);
 			}
-			return fetch(cfg.restUrl + String(path).replace(/^\//, ''), opts).then(function (r) {
+
+			return fetch(url, opts).then(function (r) {
 				return r.text().then(function (t) {
 					var data = null;
-					try { data = t ? JSON.parse(t) : null; } catch (e) { data = null; }
+					try { data = t ? JSON.parse(t) : null; } catch (e) {
+						throw new Error('Invalid JSON response from server');
+					}
 					if (!r.ok) {
 						var err = new Error((data && data.message) || ('Request failed (HTTP ' + r.status + ')'));
 						err.status = r.status;
@@ -64,6 +76,9 @@
 					}
 					return data;
 				});
+			}).catch(function (e) {
+				if (w.console) { console.error('ABC Suite API error:', method, path, e); }
+				throw e;
 			});
 		},
 		get: function (p) { return ABC.api.request('GET', p); },
