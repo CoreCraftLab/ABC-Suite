@@ -108,7 +108,7 @@
 				body: el('div', {}, [form, productsHost]),
 				actions: [
 					el('button', { 'class': 'abc-btn', type: 'button', text: 'Cancel', onclick: function () { m.remove(); } }),
-					el('button', { 'class': 'abc-btn abc-btn-primary', type: 'submit', text: 'Save', onclick: function () { form.dispatchEvent(new Event('submit', { cancelable: true })); } })
+					el('button', { 'class': 'abc-btn abc-btn-primary', type: 'button', text: 'Save', onclick: function () { saveOrder(form, order, m); } })
 				]
 			});
 			ui.showModal(m);
