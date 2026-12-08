@@ -42,7 +42,7 @@
 					api.then(function () { m.remove(); ABC.toast.success('Saved'); load(''); }).catch(function (e) { ABC.toast.error(e.message); });
 				} })
 			] });
-			d.body.appendChild(m);
+			ui.showModal(m);
 		}
 		function del(id, name) { ui.confirmDialog('Delete product ' + name + '?', function () { ABC.api.del('products/' + id).then(function () { ABC.toast.success('Deleted'); load(''); }).catch(function (e) { ABC.toast.error(e.message); }); }); }
 	};

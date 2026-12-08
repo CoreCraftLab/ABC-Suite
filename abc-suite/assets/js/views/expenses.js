@@ -33,7 +33,7 @@
 					ABC.api.post('expenses', data).then(function () { m.remove(); ABC.toast.success('Saved'); load(); }).catch(function (e) { ABC.toast.error(e.message); });
 				} })
 			] });
-			d.body.appendChild(m);
+			ui.showModal(m);
 		}
 		function del(id) { ui.confirmDialog('Delete this expense?', function () { ABC.api.del('expenses/' + id).then(function () { ABC.toast.success('Deleted'); load(); }).catch(function (e) { ABC.toast.error(e.message); }); }); }
 	};

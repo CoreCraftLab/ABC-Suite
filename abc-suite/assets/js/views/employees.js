@@ -41,7 +41,7 @@
 					api.then(function () { m.remove(); ABC.toast.success('Saved'); load(); }).catch(function (err) { ABC.toast.error(err.message); });
 				} })
 			] });
-			d.body.appendChild(m);
+			ui.showModal(m);
 		}
 		function del(id, name) { ui.confirmDialog('Delete employee ' + name + '?', function () { ABC.api.del('employees/' + id).then(function () { ABC.toast.success('Deleted'); load(); }).catch(function (e) { ABC.toast.error(e.message); }); }); }
 	};
