@@ -38,7 +38,7 @@
 				};
 				reader.readAsText(file);
 			};
-			d.body.appendChild(ui.modal({ title: 'Restore Backup', body: el('div', {}, [input]), actions: [el('button', { 'class': 'abc-btn', text: 'Close', onclick: function () { d.body.removeChild(d.body.lastChild); } })] }));
+			var restoreModal = ui.modal({ title: 'Restore Backup', body: el('div', {}, [input]), actions: [el('button', { 'class': 'abc-btn', text: 'Close', onclick: function () { restoreModal.remove(); } })] }); ui.showModal(restoreModal);
 		}
 		function importForm() {
 			var input = el('input', { type: 'file', accept: '.json' });
@@ -67,13 +67,13 @@
 									});
 								} })
 							] });
-							d.body.appendChild(m);
+							ui.showModal(m);
 						}).catch(function (e) { ABC.toast.error(e.message); });
 					} catch (e) { ABC.toast.error('Invalid JSON file'); }
 				};
 				reader.readAsText(file);
 			};
-			d.body.appendChild(ui.modal({ title: 'Import from Original App', body: el('div', {}, [input]), actions: [el('button', { 'class': 'abc-btn', text: 'Close', onclick: function () { d.body.removeChild(d.body.lastChild); } })] }));
+			var importModal = ui.modal({ title: 'Import from Original App', body: el('div', {}, [input]), actions: [el('button', { 'class': 'abc-btn', text: 'Close', onclick: function () { importModal.remove(); } })] }); ui.showModal(importModal);
 		}
 	};
 })(window, document);

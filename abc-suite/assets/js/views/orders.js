@@ -111,7 +111,7 @@
 					el('button', { 'class': 'abc-btn abc-btn-primary', type: 'submit', text: 'Save', onclick: function () { form.dispatchEvent(new Event('submit', { cancelable: true })); } })
 				]
 			});
-			d.body.appendChild(m);
+			ui.showModal(m);
 		}
 
 		function addProductRow(host, product) {
