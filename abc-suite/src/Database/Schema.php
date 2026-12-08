@@ -103,6 +103,11 @@ final class Schema {
 		return $s;
 	}
 
+	/**
+	 * Run dbDelta on all CREATE TABLE statements (idempotent, only adds columns/tables).
+	 *
+	 * @param array<string,string> $statements
+	 */
 	public static function run_delta( array $statements ): void {
 		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
 		foreach ( $statements as $key => $sql ) {
