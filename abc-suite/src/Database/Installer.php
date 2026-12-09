@@ -27,6 +27,7 @@ final class Installer {
 		Schema::run_delta( Schema::create_statements() );
 		Capabilities::install();
 		self::seed_defaults();
+		self::seed_categories_and_units();
 		self::audit_activation();
 		update_option( self::OPTION_VERSION, ABC_SUITE_VERSION, false );
 		update_option( self::OPTION_DB_VERSION, ABC_SUITE_DB_VERSION, false );
@@ -60,6 +61,44 @@ final class Installer {
 		}
 	}
 
+	/**
+	 * Seed default product categories and units if tables are empty.
+	 */
+	private static function seed_categories_and_units(): void {
+		global $wpdb;
+		$cat_table = Schema::table( 'product_categories' );
+		$unit_table = Schema::table( 'product_units' );
+
+		$cat_count = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$cat_table}" );
+		if ( 0 === $cat_count ) {
+			$defaults = array( 'Surgical Instruments', 'Dental Instruments', 'Veterinary Instruments', 'Manicure Tools', 'General' );
+			foreach ( $defaults as $i => $name ) {
+				$wpdb->insert( $cat_table, array( 'name' => $name, 'sort_order' => $i ), array( '%s', '%d' ) );
+			}
+		}
+
+		$unit_count = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$unit_table}" );
+		if ( 0 === $unit_count ) {
+			$defaults = array( 'Pieces', 'Set', 'Pack', 'Box', 'Pair', 'Dozen', 'Kg', 'Gram', 'Meter', 'Liter' );
+			foreach ( $defaults as $i => $name ) {
+				$wpdb->insert( $unit_table, array( 'name' => $name, 'sort_order' => $i ), array( '%s', '%d' ) );
+			}
+		}
+
+		$settings_table = Schema::table( 'settings' );
+		$rate_exists = $wpdb->get_var( $wpdb->prepare( "SELECT setting_key FROM {$settings_table} WHERE setting_key = %s", 'usd_pkr_rate' ) );
+		if ( null === $rate_exists ) {
+			$wpdb->insert( $settings_table, array(
+				'setting_key'   => 'usd_pkr_rate',
+				'setting_value' => '280',
+				'autoload'      => 1,
+			), array( '%s', '%s', '%d' ) );
+		}
+	}
+
+	/**
+	 * Check PHP extension requirements.
+	 */
 	private static function check_requirements(): bool {
 		if ( ! extension_loaded( 'bcmath' ) ) {
 			update_option( 'abc_suite_bcmath_missing', 1, false );
