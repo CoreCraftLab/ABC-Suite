@@ -31,6 +31,7 @@ final class Schema {
 			'change_requests', 'audit_log', 'trash_tombstones',
 			'migration_log', 'settings', 'fx_rates', 'integrations',
 			'external_order_map', 'webhook_events', 'sync_logs',
+			'product_categories', 'product_units',
 		);
 	}
 
@@ -99,6 +100,10 @@ final class Schema {
 		$s['webhook_events'] = "CREATE TABLE {$p}webhook_events (\n\t\tid BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,\n\t\tplatform VARCHAR(30) NOT NULL,\n\t\tevent_type VARCHAR(100) NOT NULL,\n\t\texternal_id VARCHAR(200) DEFAULT '',\n\t\tpayload LONGTEXT,\n\t\tstatus VARCHAR(20) DEFAULT 'pending',\n\t\tprocessed_at DATETIME DEFAULT NULL,\n\t\terror_message TEXT,\n\t\tretries INT DEFAULT 0,\n\t\tidempotency_key VARCHAR(200) DEFAULT '',\n\t\treceived_at DATETIME DEFAULT CURRENT_TIMESTAMP,\n\t\tPRIMARY KEY  (id),\n\t\tKEY platform (platform(20)),\n\t\tKEY status (status(20)),\n\t\tKEY idempotency (idempotency_key(100))\n\t) {$charset};";
 
 		$s['sync_logs'] = "CREATE TABLE {$p}sync_logs (\n\t\tid BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,\n\t\tplatform VARCHAR(30) NOT NULL,\n\t\taction VARCHAR(100) NOT NULL,\n\t\texternal_id VARCHAR(200) DEFAULT '',\n\t\torder_id BIGINT UNSIGNED DEFAULT 0,\n\t\tstatus VARCHAR(20) NOT NULL DEFAULT 'ok',\n\t\tmessage TEXT,\n\t\tcreated_at DATETIME DEFAULT CURRENT_TIMESTAMP,\n\t\tPRIMARY KEY  (id),\n\t\tKEY platform (platform(20)),\n\t\tKEY status (status(20)),\n\t\tKEY created_at (created_at)\n\t) {$charset};";
+
+		$s['product_categories'] = "CREATE TABLE {$p}product_categories (\n\t\tid BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,\n\t\tname VARCHAR(100) NOT NULL,\n\t\tsort_order INT DEFAULT 0,\n\t\tcreated_at DATETIME DEFAULT CURRENT_TIMESTAMP,\n\t\tPRIMARY KEY  (id),\n\t\tUNIQUE KEY name (name(80))\n\t) {$charset};";
+
+		$s['product_units'] = "CREATE TABLE {$p}product_units (\n\t\tid BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,\n\t\tname VARCHAR(50) NOT NULL,\n\t\tsort_order INT DEFAULT 0,\n\t\tcreated_at DATETIME DEFAULT CURRENT_TIMESTAMP,\n\t\tPRIMARY KEY  (id),\n\t\tUNIQUE KEY name (name(40))\n\t) {$charset};";
 
 		return $s;
 	}
